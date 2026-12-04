@@ -32,6 +32,30 @@ async function setOrderStatus(
     ? await query.eq("stripe_session_id", sessionId)
     : await query.eq("id", orderId!);
   if (error) console.error("[payments webhook] order update failed:", error.message);
+  if (!error && status === "paid") await sendOrderConfirmation(sessionId, orderId, env);
+}
+
+/** Emails the customer an order confirmation once per order (idempotent). */
+async function sendOrderConfirmation(
+  sessionId: string | undefined,
+  orderId: string | undefined,
+  env: StripeEnv,
+) {
+  try {
+    const base = getSupabase().from("orders").select("id,email,address").eq("payment_environment", env);
+    const { data: order } = sessionId
+      ? await base.eq("stripe_session_id", sessionId).maybeSingle()
+      : await base.eq("id", orderId!).maybeSingle();
+    if (!order?.email) return;
+    const a = (order.address ?? {}) as { firstName?: string };
+    const { sendTemplateEmail } = await import("@/lib/email-templates/send-email");
+    await sendTemplateEmail("order-received", order.email, {
+      idempotencyKey: `order-confirm-${order.id}`,
+      templateData: { customerName: a.firstName || "Kundin/Kunde", orderId: order.id },
+    });
+  } catch (e) {
+    console.error("[payments webhook] confirmation email failed:", e);
+  }
 }
 
 async function handleWebhook(req: Request, env: StripeEnv) {

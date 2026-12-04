@@ -170,7 +170,13 @@ function OrderCard({ order }: { order: AdminOrderRow }) {
       const res = await receivedFn({ data: { id: order.id, resend } });
       setStatus("done");
       await queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
-      toast.success(res.sent ? "Bestellung als erhalten markiert – Bestätigung gesendet" : "Als erhalten markiert – Empfänger ist abgemeldet, keine E-Mail");
+      toast.success(
+        !resend
+          ? "Bestellung als erhalten markiert"
+          : res.sent
+            ? "Bestätigung erneut gesendet"
+            : "Empfänger ist abgemeldet – keine E-Mail gesendet",
+      );
     } catch (e) {
       toast.error((e as Error).message);
     } finally {
@@ -328,7 +334,7 @@ function OrderCard({ order }: { order: AdminOrderRow }) {
                 {receiving
                   ? "Sendet …"
                   : order.status === "done"
-                    ? "Erhalt-E-Mail erneut senden"
+                    ? "Bestätigung erneut senden"
                     : "Bestellung erhalten"}
               </button>
               {link && (
@@ -346,6 +352,13 @@ function OrderCard({ order }: { order: AdminOrderRow }) {
                   Versendet am {new Date(order.shipped_at).toLocaleDateString("de-DE")}
                 </span>
               )}
+              <span className="text-xs text-muted-foreground">
+                Bestätigung: {order.status === "pending" || order.status === "cancelled" ? "–" : order.created_at < "2026-12-04" ? "nicht automatisch gesendet" : "nach Zahlung automatisch gesendet"}
+                {" · "}Versand-E-Mail:{" "}
+                {order.shipping_email_sent_at
+                  ? new Date(order.shipping_email_sent_at).toLocaleDateString("de-DE")
+                  : "noch nicht gesendet"}
+              </span>
             </div>
           </div>
 
